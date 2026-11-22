@@ -11,6 +11,7 @@ import {
   shopCategoryFromSlug,
   shopCategoryToSlug,
   hasSalePrice,
+  isAmazonProduct,
   type ShopCategory,
 } from "@/lib/shopify";
 import { getInstagramProfileUrl } from "@/lib/instagram";
@@ -848,6 +849,8 @@ export default function App() {
   }, [selectedProductId, productSlides]);
 
   function addToCart(product: Product, quantity = 1) {
+    if (isAmazonProduct(product)) return;
+
     setCartItems((current) => {
       const existing = current.find((item) => item.product.id === product.id);
       if (existing) {
@@ -1094,11 +1097,11 @@ export default function App() {
 
       {/* ── HERO (banner) ── */}
 {currentPage === "home" && (
-        <section className="relative h-[60vh] md:h-[88vh] overflow-hidden">
+        <section className="relative w-full min-h-[48vh] aspect-[3/2] max-h-[75vh] md:max-h-[82vh] overflow-hidden bg-background">
           <img
-            src="/photos/newbeachdisplayy.png"
+            src="/photos/FSSPLASH_WINTER.png"
             alt="A group of fall candles and soaps at the beach."
-            className={`absolute inset-0 w-full h-full object-cover object-middle ${heroLoaded ? "opacity-100" : "opacity-0"}`}
+            className={`absolute inset-0 w-full h-full object-cover object-center ${heroLoaded ? "opacity-100" : "opacity-0"}`}
           />
   
   {/* CHANGED: 'justify-center' to 'justify-end' and added 'pb-8 md:pb-12' */}
@@ -1409,75 +1412,92 @@ export default function App() {
                     </p>
                   )}
 
-                  <p className="mb-6 text-sm leading-relaxed text-muted-foreground">
-                    <button
-                      type="button"
-                      onClick={() => goToPage("ingredients")}
-                      className="text-sm leading-relaxed text-muted-foreground underline underline-offset-4 decoration-foreground/30 transition-colors hover:text-foreground hover:decoration-foreground"
-                    >
-                      View full ingredients
-                    </button>
-                  </p>
+                  {!isAmazonProduct(selectedProduct) && (
+                    <p className="mb-6 text-sm leading-relaxed text-muted-foreground">
+                      <button
+                        type="button"
+                        onClick={() => goToPage("ingredients")}
+                        className="text-sm leading-relaxed text-muted-foreground underline underline-offset-4 decoration-foreground/30 transition-colors hover:text-foreground hover:decoration-foreground"
+                      >
+                        View full ingredients
+                      </button>
+                    </p>
+                  )}
 
-                  <div className="mb-8 space-y-4 border-t border-border pt-6 text-sm leading-relaxed text-muted-foreground">
-                    <div>
-                      <p className="mb-1.5 text-[10px] tracking-[0.22em] uppercase text-accent">Directions</p>
-                      <p>
-                        Wet bar and skin. Work into a lather, apply to the body and rinse thoroughly.
-                      </p>
+                  {!isAmazonProduct(selectedProduct) && (
+                    <div className="mb-8 space-y-4 border-t border-border pt-6 text-sm leading-relaxed text-muted-foreground">
+                      <div>
+                        <p className="mb-1.5 text-[10px] tracking-[0.22em] uppercase text-accent">Directions</p>
+                        <p>
+                          Wet bar and skin. Work into a lather, apply to the body and rinse thoroughly.
+                        </p>
+                      </div>
+                      <div>
+                        <p className="mb-1.5 text-[10px] tracking-[0.22em] uppercase text-accent">
+                          Recommended caution
+                        </p>
+                        <p>
+                          Caution: For external use only. Avoid contact with eyes. Discontinue use if irritation occurs.
+                          Keep out of reach of children.
+                        </p>
+                        <p className="mt-4">
+                          Fire and Soap products are handcrafted for their aromatic and aesthetic qualities and are not
+                          intended to diagnose, treat, cure, or prevent any disease or medical condition. They are not a
+                          substitute for professional medical or mental health advice.
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="mb-1.5 text-[10px] tracking-[0.22em] uppercase text-accent">
-                        Recommended caution
-                      </p>
-                      <p>
-                        Caution: For external use only. Avoid contact with eyes. Discontinue use if irritation occurs.
-                        Keep out of reach of children.
-                      </p>
-                      <p className="mt-4">
-                        Fire and Soap products are handcrafted for their aromatic and aesthetic qualities and are not
-                        intended to diagnose, treat, cure, or prevent any disease or medical condition. They are not a
-                        substitute for professional medical or mental health advice.
-                      </p>
-                    </div>
-                  </div>
+                  )}
 
                   <div className="mb-8">
                     <ProductPrice product={selectedProduct} size="lg" />
                   </div>
 
                   <div className="border-t border-border pt-6 mb-8">
-                    <div className="flex items-center gap-4 mb-6">
-                      <span className="text-[10px] tracking-[0.2em] uppercase text-muted-foreground">Quantity</span>
-                      <div className="inline-flex items-center border border-border">
-                        <button
-                          type="button"
-                          onClick={() => setProductQuantity((qty) => Math.max(1, qty - 1))}
-                          className="px-4 py-2.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
-                          aria-label="Decrease quantity"
-                        >
-                          −
-                        </button>
-                        <span className="min-w-10 text-center text-sm text-foreground">{productQuantity}</span>
-                        <button
-                          type="button"
-                          onClick={() => setProductQuantity((qty) => qty + 1)}
-                          className="px-4 py-2.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
-                          aria-label="Increase quantity"
-                        >
-                          +
-                        </button>
-                      </div>
-                    </div>
+                    {isAmazonProduct(selectedProduct) ? (
+                      <a
+                        href={selectedProduct.amazonUrl!}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full inline-flex items-center justify-center gap-2 bg-black border border-foreground/20 px-6 py-4 text-[10px] tracking-[0.2em] uppercase text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                      >
+                        Purchase on Amazon
+                      </a>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-4 mb-6">
+                          <span className="text-[10px] tracking-[0.2em] uppercase text-muted-foreground">Quantity</span>
+                          <div className="inline-flex items-center border border-border">
+                            <button
+                              type="button"
+                              onClick={() => setProductQuantity((qty) => Math.max(1, qty - 1))}
+                              className="px-4 py-2.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+                              aria-label="Decrease quantity"
+                            >
+                              −
+                            </button>
+                            <span className="min-w-10 text-center text-sm text-foreground">{productQuantity}</span>
+                            <button
+                              type="button"
+                              onClick={() => setProductQuantity((qty) => qty + 1)}
+                              className="px-4 py-2.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+                              aria-label="Increase quantity"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
 
-                    <button
-                      type="button"
-                      onClick={() => addToCart(selectedProduct, productQuantity)}
-                      className="w-full inline-flex items-center justify-center gap-2 bg-black border border-foreground/20 px-6 py-4 text-[10px] tracking-[0.2em] uppercase text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-                    >
-                      <ShoppingBag size={14} strokeWidth={1.5} />
-                      Add to cart
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() => addToCart(selectedProduct, productQuantity)}
+                          className="w-full inline-flex items-center justify-center gap-2 bg-black border border-foreground/20 px-6 py-4 text-[10px] tracking-[0.2em] uppercase text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                        >
+                          <ShoppingBag size={14} strokeWidth={1.5} />
+                          Add to cart
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2975,17 +2995,28 @@ function HomepageFeaturedCard({
         >
           <div className="overflow-hidden">
             <p className="text-sm leading-relaxed text-muted-foreground line-clamp-2 md:line-clamp-3 mb-3 md:mb-4">{description}</p>
-            <button
-              type="button"
-              onClick={() => onAdd(product)}
-              className={`w-full py-3 text-[10px] tracking-[0.2em] uppercase transition-colors ${
-                isAdded
-                  ? "bg-accent text-accent-foreground"
-                  : "bg-black text-foreground border border-foreground/20 hover:bg-accent hover:text-accent-foreground"
-              }`}
-            >
-              {isAdded ? "Added" : "Add to Cart"}
-            </button>
+            {isAmazonProduct(product) ? (
+              <a
+                href={product.amazonUrl!}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex w-full items-center justify-center py-3 text-[10px] tracking-[0.2em] uppercase bg-black text-foreground border border-foreground/20 transition-colors hover:bg-accent hover:text-accent-foreground"
+              >
+                Purchase on Amazon
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onAdd(product)}
+                className={`w-full py-3 text-[10px] tracking-[0.2em] uppercase transition-colors ${
+                  isAdded
+                    ? "bg-accent text-accent-foreground"
+                    : "bg-black text-foreground border border-foreground/20 hover:bg-accent hover:text-accent-foreground"
+                }`}
+              >
+                {isAdded ? "Added" : "Add to Cart"}
+              </button>
+            )}
           </div>
         </div>
       </div>

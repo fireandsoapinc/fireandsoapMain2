@@ -36,6 +36,11 @@ export type ShopifyProduct = {
   media: ShopifyProductMedia[];
   tag: string;
   collections: string[];
+  /**
+   * Affiliate / external Amazon URL from metafield `custom.amazon_url`.
+   * When set, the storefront shows "Purchase on Amazon" instead of Add to Cart.
+   */
+  amazonUrl: string | null;
 };
 
 type ShopifyVideoSource = {
@@ -63,6 +68,10 @@ function pickVideoUrl(sources: ShopifyVideoSource[]): string | null {
 
 export function hasSalePrice(product: Pick<ShopifyProduct, "compareAtPrice">): boolean {
   return Boolean(product.compareAtPrice);
+}
+
+export function isAmazonProduct(product: Pick<ShopifyProduct, "amazonUrl">): boolean {
+  return Boolean(product.amazonUrl);
 }
 
 function formatMoney(amount: number | string, currencyCode: string): string {
@@ -262,6 +271,9 @@ export async function fetchShopifyProducts(first = 12): Promise<ShopifyProduct[]
                 }
               }
             }
+            amazonUrl: metafield(namespace: "custom", key: "amazon_url") {
+              value
+            }
             variants(first: 1) {
               edges {
                 node {
@@ -341,6 +353,8 @@ export async function fetchShopifyProducts(first = 12): Promise<ShopifyProduct[]
     const images = media.filter((item) => item.type === "image").map((item) => item.url);
     const image = images[0] ?? media.find((item) => item.previewUrl)?.previewUrl ?? fallbackImage;
     const collections = node.collections?.edges?.map((edge: any) => edge.node.title as string).filter(Boolean) ?? [];
+    const amazonUrlRaw = typeof node.amazonUrl?.value === "string" ? node.amazonUrl.value.trim() : "";
+    const amazonUrl = amazonUrlRaw || null;
 
     return {
       id: node.id,
@@ -361,6 +375,7 @@ export async function fetchShopifyProducts(first = 12): Promise<ShopifyProduct[]
       media: media.length > 0 ? media : [{ type: "image", url: image, alt: node.title ?? "", previewUrl: null }],
       tag: normalizeTag(node.tags),
       collections,
+      amazonUrl,
     };
   });
 }

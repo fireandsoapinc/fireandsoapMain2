@@ -698,8 +698,10 @@ export default function App() {
 
   const categoryLabels = shopCategories.map((category) => category.label);
   const footerShopLinks = shopCategories.filter((category) => category.slug);
-  const fallCollection =
-    shopCategories.find((category) => /fall|autumn/i.test(category.label)) ?? footerShopLinks[0] ?? null;
+  const heroCollection =
+    shopCategories.find((category) => /fall|autumn|winter|holiday|spring/i.test(category.label)) ??
+    footerShopLinks[0] ??
+    null;
 
   const filtered = products.filter((p) => {
     if (activeCategory === "All") return true;
@@ -1097,38 +1099,29 @@ export default function App() {
 
       {/* ── HERO (banner) ── */}
 {currentPage === "home" && (
-        <section className="relative w-full min-h-[48vh] aspect-[3/2] max-h-[75vh] md:max-h-[82vh] overflow-hidden bg-background">
+        <section className="relative w-full min-h-[52vh] aspect-[3/2] max-h-[80vh] md:max-h-[90vh] overflow-hidden bg-background">
           <img
             src="/photos/FSSPLASH_WINTER.png"
             alt="A group of fall candles and soaps at the beach."
             className={`absolute inset-0 w-full h-full object-cover object-center ${heroLoaded ? "opacity-100" : "opacity-0"}`}
           />
-  
-  {/* CHANGED: 'justify-center' to 'justify-end' and added 'pb-8 md:pb-12' */}
-  <div
-    className={`relative z-10 h-full flex flex-col items-center justify-end pb-8 md:pb-12 px-5 md:px-14 text-center transition-all duration-1000 delay-300 ${
-      heroLoaded ? "opacity-100 translate-y-0" : "opacity-0 translate-y-6"
-    }`}
-  >
-    {/* Optional subheading container - kept intact */}
-    <p className="text-sm tracking-wide text-muted-foreground mb-6 max-w-lg leading-relaxed">
-      {/* optional subheading or leave empty */}
-    </p>
-    
-    {/* FIXED: Changed 'md:flex-column' to 'md:flex-col' */}
-    <div className="flex flex-col md:flex-col items-center gap-4">
-      <button
-        type="button"
-        onClick={() =>
-          fallCollection ? goToShopCategory(fallCollection.label) : goToPage("shop")
-        }
-        className="inline-flex items-center gap-3 text-xs tracking-[0.2em] uppercase text-foreground bg-black px-8 py-4 hover:bg-accent hover:text-accent-foreground transition-colors duration-300"
-      >
-        {fallCollection ? `Explore the ${fallCollection.label}` : "Explore the Shop"}
-        <ArrowRight size={12} />
-      </button>
-      
-    </div>
+          <div
+            className={`absolute inset-0 z-10 flex flex-col items-center justify-end pb-8 md:pb-12 px-5 md:px-14 text-center transition-all duration-1000 delay-300 ${
+              heroLoaded ? "opacity-100 translate-y-0" : "opacity-0 translate-y-6"
+            }`}
+          >
+            <div className="flex flex-col items-center gap-4">
+              <button
+                type="button"
+                onClick={() =>
+                  heroCollection ? goToShopCategory(heroCollection.label) : goToPage("shop")
+                }
+                className="inline-flex items-center gap-3 text-xs tracking-[0.2em] uppercase text-foreground bg-black px-8 py-4 hover:bg-accent hover:text-accent-foreground transition-colors duration-300"
+              >
+                {heroCollection ? `Explore the ${heroCollection.label}` : "Explore the Shop"}
+                <ArrowRight size={12} />
+              </button>
+            </div>
           </div>
         </section>
       )}

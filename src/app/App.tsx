@@ -702,6 +702,8 @@ export default function App() {
     shopCategories.find((category) => /fall|autumn|winter|holiday|spring/i.test(category.label)) ??
     footerShopLinks[0] ??
     null;
+  const holidayCollection =
+    shopCategories.find((category) => /holiday/i.test(category.label)) ?? heroCollection;
 
   const filtered = products.filter((p) => {
     if (activeCategory === "All") return true;
@@ -978,6 +980,17 @@ export default function App() {
     >
       {/* ── NAV ── */}
       <header className="fixed top-0 left-0 right-0 z-50 border-b border-border bg-background">
+        <button
+          type="button"
+          onClick={() =>
+            holidayCollection ? goToShopCategory(holidayCollection.label) : goToPage("shop")
+          }
+          className="flex w-full items-center justify-center border-b border-border/60 bg-background px-4 py-2.5 text-center transition-colors hover:bg-card md:py-3"
+        >
+          <span className="text-[9px] tracking-[0.22em] uppercase text-white md:text-[10px] md:tracking-[0.28em]">
+            Private Holiday Release: Limited Black Friday Ritual Bundles Now Live
+          </span>
+        </button>
         <div className={`${pageGutterClass} relative flex items-center justify-between h-20`}>
           {/* Left nav */}
           <nav className="hidden md:flex items-center gap-6">
@@ -1237,7 +1250,7 @@ export default function App() {
           </div>
         </section>
       ) : currentPage === "shop" ? (
-        <section className="pt-24 md:pt-28 pb-28 md:pb-36">
+        <section className="pt-32 md:pt-36 pb-28 md:pb-36">
           <div className="px-5 md:px-14 text-center mb-10 md:mb-14">
             <div>
               <h1
@@ -1299,7 +1312,7 @@ export default function App() {
           )}
         </section>
       ) : currentPage === "product" ? (
-        <section className="pt-24 md:pt-28 pb-28 md:pb-36">
+        <section className="pt-32 md:pt-36 pb-28 md:pb-36">
           {selectedProduct ? (
             <div className="px-5 md:px-14">
               <button

@@ -988,7 +988,7 @@ export default function App() {
           className="flex w-full items-center justify-center border-b border-border/60 bg-background px-4 py-2.5 text-center transition-colors hover:bg-card md:py-3"
         >
           <span className="text-[9px] tracking-[0.22em] uppercase text-white md:text-[10px] md:tracking-[0.28em]">
-            Private Holiday Release: Limited Black Friday Ritual Bundles Now Live
+            Private Holiday Release: Holiday Ritual Bundles Now Live
           </span>
         </button>
         <div className={`${pageGutterClass} relative flex items-center justify-between h-20`}>

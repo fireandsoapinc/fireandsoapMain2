@@ -61,7 +61,8 @@ function galleryIntegration(env: Record<string, string>) {
 
 function createJudgeMeMiddleware(env: Record<string, string>): Connect.NextHandleFunction {
   return async (req, res, next) => {
-    if (!req.url?.startsWith('/api/judgeme/reviews')) {
+    const pathname = req.url?.split('?')[0]
+    if (pathname !== '/api/judgeme/reviews' && pathname !== '/api/judgeme/featured') {
       return next()
     }
 
@@ -69,9 +70,13 @@ function createJudgeMeMiddleware(env: Record<string, string>): Connect.NextHandl
     process.env.JUDGEME_SHOP_DOMAIN =
       process.env.JUDGEME_SHOP_DOMAIN || env.JUDGEME_SHOP_DOMAIN
 
-    const url = new URL(req.url, 'http://localhost')
+    const url = new URL(req.url!, 'http://localhost')
     const query = Object.fromEntries(url.searchParams.entries())
-    const handler = (await import('./api/judgeme/reviews.js')).default
+    const handler = (
+      pathname === '/api/judgeme/featured'
+        ? await import('./api/judgeme/featured.js')
+        : await import('./api/judgeme/reviews.js')
+    ).default
 
     await handler(
       { method: req.method, query },

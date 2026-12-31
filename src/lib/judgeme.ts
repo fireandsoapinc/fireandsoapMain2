@@ -13,6 +13,7 @@ export type JudgeMeReview = {
 export type JudgeMeMedia = {
   type: "image" | "video";
   url: string;
+  thumbnailUrl?: string | null;
   reviewId: string | null;
   alt: string;
 };

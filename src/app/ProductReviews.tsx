@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Star, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Play, Star, X } from "lucide-react";
 import { customerAccountLinkProps } from "@/lib/customerAccounts";
 import {
   fetchProductReviews,
@@ -12,6 +12,7 @@ type SortOrder = "recent" | "oldest" | "highest" | "lowest";
 type PreviewItem = {
   type: "image" | "video";
   url: string;
+  thumbnailUrl?: string | null;
   alt: string;
   review: JudgeMeReview | null;
 };
@@ -23,7 +24,7 @@ const SORT_OPTIONS: { value: SortOrder; label: string }[] = [
   { value: "oldest", label: "Oldest" },
 ];
 
-function Stars({ rating, label }: { rating: number; label?: string }) {
+export function Stars({ rating, label }: { rating: number; label?: string }) {
   const rounded = Math.round(rating);
 
   return (
@@ -95,6 +96,7 @@ function buildPreviewItems(
     items.push({
       type: item.type,
       url: item.url,
+      thumbnailUrl: item.thumbnailUrl,
       alt: item.alt,
       review: item.reviewId ? byId.get(item.reviewId) ?? null : null,
     });
@@ -272,7 +274,7 @@ function ReviewMediaPreview({
               title={item.alt}
               allow="accelerometer; autoplay; encrypted-media; picture-in-picture"
               allowFullScreen
-              className="aspect-[9/16] h-auto max-h-[70vh] w-full max-w-sm border-0 bg-black"
+              className="aspect-[9/16] h-[70vh] w-auto max-w-full border-0 bg-black"
             />
           ) : (
             <img
@@ -419,14 +421,22 @@ export function ProductReviews({
                       aria-label="Open customer video preview"
                       className="relative h-48 w-36 shrink-0 overflow-hidden bg-card text-left"
                     >
-                      <iframe
-                        src={item.url}
-                        title={item.alt}
-                        loading="lazy"
-                        tabIndex={-1}
-                        aria-hidden="true"
-                        className="pointer-events-none h-full w-full border-0"
-                      />
+                      {item.thumbnailUrl && (
+                        <img
+                          src={item.thumbnailUrl}
+                          alt={item.alt}
+                          loading="lazy"
+                          onError={(event) => {
+                            event.currentTarget.style.display = "none";
+                          }}
+                          className="h-full w-full object-cover"
+                        />
+                      )}
+                      <span className="absolute inset-0 flex items-center justify-center" aria-hidden="true">
+                        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white">
+                          <Play size={18} fill="currentColor" strokeWidth={0} className="ml-0.5" />
+                        </span>
+                      </span>
                     </button>
                   ) : (
                     <button

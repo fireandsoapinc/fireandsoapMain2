@@ -7,6 +7,18 @@ export type ShopifyProductMedia = {
   previewUrl: string | null;
 };
 
+/** One purchasable option of a product, such as a size or a color. */
+export type ShopifyVariant = {
+  id: string;
+  title: string;
+  available: boolean;
+  price: string;
+  priceAmount: number;
+  compareAtPrice: string;
+  size: string;
+  netWeight: string;
+};
+
 export type ShopifyProduct = {
   id: string;
   /** Numeric Shopify product ID used by third-party integrations. */
@@ -25,7 +37,7 @@ export type ShopifyProduct = {
    */
   compareAtPrice: string;
   size: string;
-  /** Formatted net weight from the Shopify variant, e.g. "4 oz" — empty if unavailable. */
+  /** Net weight of a soap from the Shopify variant, e.g. "4 oz". Empty for everything else. */
   netWeight: string;
   description: string;
   descriptionHtml: string;
@@ -41,6 +53,10 @@ export type ShopifyProduct = {
    * When set, the storefront shows "Purchase on Amazon" instead of Add to Cart.
    */
   amazonUrl: string | null;
+  /** False when the selected option is sold out. Missing in carts saved before this field existed. */
+  available?: boolean;
+  /** Every option. The price, size and stock fields above describe the one in `variantId`. */
+  variants?: ShopifyVariant[];
 };
 
 type ShopifyVideoSource = {
@@ -72,6 +88,30 @@ export function hasSalePrice(product: Pick<ShopifyProduct, "compareAtPrice">): b
 
 export function isAmazonProduct(product: Pick<ShopifyProduct, "amazonUrl">): boolean {
   return Boolean(product.amazonUrl);
+}
+
+/** The product as sold in one of its options: that option's price, size, stock and checkout ID. */
+export function withVariant(product: ShopifyProduct, variantId: string | null): ShopifyProduct {
+  const variant = product.variants?.find((item) => item.id === variantId);
+  if (!variant) return product;
+  const { id, title: _title, ...details } = variant;
+  return { ...product, ...details, variantId: id };
+}
+
+export function hasOptions(product: Pick<ShopifyProduct, "variants">): boolean {
+  return (product.variants?.length ?? 0) > 1;
+}
+
+/** Sold out in every option. */
+export function isSoldOut(product: Pick<ShopifyProduct, "variants" | "available">): boolean {
+  if (product.variants?.length) return product.variants.every((variant) => !variant.available);
+  return product.available === false;
+}
+
+/** Products in the Shopify "Books" collection; their covers are shown whole instead of cropped square. */
+export function isBookProduct(product: Pick<ShopifyProduct, "collections">): boolean {
+  // Carts saved in localStorage can predate this field, so it may be missing at runtime.
+  return product.collections?.some((title) => /^books?$/i.test(title.trim())) ?? false;
 }
 
 function formatMoney(amount: number | string, currencyCode: string): string {
@@ -226,6 +266,29 @@ export async function fetchShopifyCollections(first = 50): Promise<ShopCategory[
   return [ALL_SHOP_CATEGORY, ...fromShopify];
 }
 
+function toVariant(node: any, weightIsNet: boolean): ShopifyVariant {
+  const rawPrice = node.priceV2;
+  const priceAmount = Number(rawPrice?.amount ?? 0) || 0;
+  const currencyCode = rawPrice?.currencyCode ?? "USD";
+  const rawCompare = node.compareAtPriceV2;
+  const compareAmount = Number(rawCompare?.amount ?? NaN);
+  const title = node.title ?? "";
+
+  return {
+    id: node.id,
+    title,
+    available: node.availableForSale !== false,
+    price: rawPrice ? formatMoney(priceAmount, currencyCode) : "$0.00",
+    priceAmount,
+    compareAtPrice:
+      Number.isFinite(compareAmount) && compareAmount > priceAmount
+        ? formatMoney(compareAmount, rawCompare.currencyCode ?? currencyCode)
+        : "",
+    size: title && title !== "Default Title" ? title : "Standard",
+    netWeight: weightIsNet ? formatNetWeight(node.weight, node.weightUnit) : "",
+  };
+}
+
 export async function fetchShopifyProducts(first = 12): Promise<ShopifyProduct[]> {
   const query = `
     query GetProducts($first: Int!) {
@@ -274,11 +337,12 @@ export async function fetchShopifyProducts(first = 12): Promise<ShopifyProduct[]
             amazonUrl: metafield(namespace: "custom", key: "amazon_url") {
               value
             }
-            variants(first: 1) {
+            variants(first: 50) {
               edges {
                 node {
                   id
                   title
+                  availableForSale
                   weight
                   weightUnit
                   priceV2 {
@@ -305,22 +369,11 @@ export async function fetchShopifyProducts(first = 12): Promise<ShopifyProduct[]
 
   return json.data.products.edges.map((edge: any) => {
     const node = edge.node;
-    const variant = node.variants.edges[0]?.node;
-    const rawPrice = variant?.priceV2;
-    const priceAmount = rawPrice ? Number(rawPrice.amount) : 0;
-    const currencyCode = rawPrice?.currencyCode ?? "USD";
-    const price = rawPrice ? formatMoney(priceAmount, currencyCode) : "$0.00";
-
-    const rawCompare = variant?.compareAtPriceV2;
-    const compareAmount = rawCompare ? Number(rawCompare.amount) : NaN;
-    const compareAtPrice =
-      Number.isFinite(compareAmount) && compareAmount > priceAmount
-        ? formatMoney(compareAmount, rawCompare.currencyCode ?? currencyCode)
-        : "";
-
-    const variantTitle = variant?.title ?? "";
-    const size = variantTitle && variantTitle !== "Default Title" ? variantTitle : "Standard";
-    const netWeight = formatNetWeight(variant?.weight, variant?.weightUnit);
+    const collections = node.collections?.edges?.map((edge: any) => edge.node.title as string).filter(Boolean) ?? [];
+    // Shopify's weight is for shipping, so on candles it includes the glass. Only soap is sold bare.
+    const weightIsNet = collections.some((title: string) => /^soaps?$/i.test(title.trim()));
+    const variants = (node.variants?.edges ?? []).map((edge: any) => toVariant(edge.node, weightIsNet)) as ShopifyVariant[];
+    const variant = variants.find((item) => item.available) ?? variants[0];
 
     const media: ShopifyProductMedia[] = (node.media?.edges ?? [])
       .map((mediaEdge: any): ShopifyProductMedia | null => {
@@ -352,7 +405,6 @@ export async function fetchShopifyProducts(first = 12): Promise<ShopifyProduct[]
 
     const images = media.filter((item) => item.type === "image").map((item) => item.url);
     const image = images[0] ?? media.find((item) => item.previewUrl)?.previewUrl ?? fallbackImage;
-    const collections = node.collections?.edges?.map((edge: any) => edge.node.title as string).filter(Boolean) ?? [];
     const amazonUrlRaw = typeof node.amazonUrl?.value === "string" ? node.amazonUrl.value.trim() : "";
     const amazonUrl = amazonUrlRaw || null;
 
@@ -363,11 +415,13 @@ export async function fetchShopifyProducts(first = 12): Promise<ShopifyProduct[]
       variantId: variant?.id ?? "",
       name: node.title,
       category: normalizeCategory(node.productType, node.tags),
-      price,
-      priceAmount: Number.isFinite(priceAmount) ? priceAmount : 0,
-      compareAtPrice,
-      size,
-      netWeight,
+      price: variant?.price ?? "$0.00",
+      priceAmount: variant?.priceAmount ?? 0,
+      compareAtPrice: variant?.compareAtPrice ?? "",
+      size: variant?.size ?? "Standard",
+      netWeight: variant?.netWeight ?? "",
+      available: variant?.available ?? false,
+      variants,
       description: node.description ?? "",
       descriptionHtml: node.descriptionHtml ?? "",
       image,

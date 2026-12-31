@@ -1203,13 +1203,14 @@ export default function App() {
 
       {/* ── HERO (banner) ── */}
 {currentPage === "home" && (
-        <section className="relative w-full min-h-[52vh] aspect-[4/5] md:aspect-[3/2] max-h-[80vh] md:max-h-[90vh] overflow-hidden bg-background">
+        <section className="relative w-full min-h-[52vh] aspect-[4/5] max-h-[80vh] md:aspect-auto md:h-[calc(66.7vw+7.5rem)] md:max-h-[90vh] overflow-hidden bg-background">
+          {/* On desktop the image sits below the 7.5rem fixed header and fades into the page at the sides, so wide screens don't zoom in on it. */}
           <picture>
             <source media="(max-width: 767px)" srcSet="/photos/candle-splash-phone.jpg" />
             <img
               src="/photos/candle-splash.jpg"
               alt="Three lit Fire and Soap candles, a rose soap and a soap bar on black marble."
-              className={`absolute inset-0 w-full h-full object-cover object-center ${heroLoaded ? "opacity-100" : "opacity-0"}`}
+              className={`absolute inset-0 w-full h-full object-cover object-center md:inset-x-0 md:top-[7.5rem] md:bottom-0 md:mx-auto md:h-[calc(100%-7.5rem)] md:w-auto md:max-w-full md:aspect-[1.85] md:object-[50%_67%] md:[mask-image:linear-gradient(to_right,transparent,black_14%,black_86%,transparent)] ${heroLoaded ? "opacity-100" : "opacity-0"}`}
             />
           </picture>
           <div

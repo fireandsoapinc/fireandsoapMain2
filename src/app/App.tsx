@@ -767,12 +767,12 @@ export default function App() {
 
   const categoryLabels = shopCategories.map((category) => category.label);
   const footerShopLinks = shopCategories.filter((category) => category.slug);
-  const heroCollection =
-    shopCategories.find((category) => /fall|autumn|winter|holiday|spring/i.test(category.label)) ??
-    footerShopLinks[0] ??
-    null;
+  const featuredCollection = shopCategories.find((category) => /featured/i.test(category.label)) ?? null;
+  // The announcement bar promotes the holiday bundles.
   const holidayCollection =
-    shopCategories.find((category) => /holiday/i.test(category.label)) ?? heroCollection;
+    shopCategories.find((category) => /holiday/i.test(category.label)) ??
+    shopCategories.find((category) => /bundle/i.test(category.label)) ??
+    featuredCollection;
 
   const filtered = products.filter((p) => {
     if (activeCategory === "All") return true;
@@ -1223,11 +1223,11 @@ export default function App() {
               <button
                 type="button"
                 onClick={() =>
-                  heroCollection ? goToShopCategory(heroCollection.label) : goToPage("shop")
+                  featuredCollection ? goToShopCategory(featuredCollection.label) : goToPage("shop")
                 }
                 className="inline-flex items-center gap-3 text-xs tracking-[0.2em] uppercase text-foreground bg-black px-8 py-4 hover:bg-accent hover:text-accent-foreground transition-colors duration-300"
               >
-                {heroCollection ? `Explore the ${heroCollection.label}` : "Explore the Shop"}
+                Explore Featured Products
                 <ArrowRight size={12} />
               </button>
             </div>

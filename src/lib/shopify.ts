@@ -131,7 +131,7 @@ export const ALL_SHOP_CATEGORY: ShopCategory = { label: "All", slug: null };
 /** @deprecated Prefer fetchShopifyCollections(); kept for gradual migration. */
 export const SHOP_CATEGORIES: ShopCategory[] = [
   ALL_SHOP_CATEGORY,
-  { label: "Fall Collection", slug: "fall-collection" },
+  { label: "Featured Products", slug: "fall-collection" },
   { label: "Candles", slug: "candles" },
   { label: "Soaps", slug: "soaps" },
 ];

@@ -65,6 +65,10 @@ export function videoSource(id) {
     return {
       url: `https://iframe.mediadelivery.net/embed/${BUNNY_LIBRARY_ID}/${id}?preload=false`,
       thumbnailUrl: `https://review-videos.judgeme.com/${id}/thumbnail.jpg`,
+      // Best first. Bunny only makes the sizes that the upload was large enough for.
+      files: [720, 480, 360].map(
+        (height) => `https://review-videos.judgeme.com/${id}/play_${height}p.mp4`,
+      ),
     };
   }
   if (id.length > 16) {

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Play } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Pause, Play } from "lucide-react";
 import { Stars } from "@/app/ProductReviews";
 import {
   fetchFeaturedReviews,
@@ -39,7 +39,89 @@ function ReviewCredit({
   );
 }
 
-function VideoReview({ video, reviewerName }: { video: NonNullable<FeaturedReviews["video"]>; reviewerName: string }) {
+type VideoProps = { video: NonNullable<FeaturedReviews["video"]>; reviewerName: string };
+
+/** Silent, looping and cropped toward the bottom, where the products are. Plays only while on screen. */
+function AutoplayVideo({ video, reviewerName, onUnplayable }: VideoProps & { onUnplayable: () => void }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const pausedByVisitor = useRef(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [playing, setPlaying] = useState(false);
+  const files = video.files ?? [];
+
+  useEffect(() => {
+    const element = videoRef.current;
+    if (!element) return;
+    // Browsers only allow autoplay when muted, and React does not write the muted attribute.
+    element.muted = true;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) element.pause();
+        else if (!pausedByVisitor.current) void element.play().catch(() => {});
+      },
+      { threshold: 0.25 },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  function toggle() {
+    const element = videoRef.current;
+    if (!element) return;
+    pausedByVisitor.current = !element.paused;
+    if (element.paused) void element.play().catch(() => {});
+    else element.pause();
+  }
+
+  return (
+    <div className="relative mx-auto aspect-[4/5] w-full max-w-[30rem] overflow-hidden border border-border bg-card">
+      <video
+        ref={videoRef}
+        poster={video.thumbnailUrl ?? undefined}
+        muted
+        loop
+        playsInline
+        preload="metadata"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        aria-label={`Video review from ${reviewerName}`}
+        className="h-full w-full object-cover object-[50%_90%]"
+      >
+        {files.map((file, index) => (
+          <source
+            key={file}
+            src={file}
+            type="video/mp4"
+            onError={index === files.length - 1 ? onUnplayable : undefined}
+          />
+        ))}
+      </video>
+      <button
+        type="button"
+        onClick={toggle}
+        aria-label={playing ? "Pause video" : "Play video"}
+        className="absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80"
+      >
+        {playing ? (
+          <Pause size={14} fill="currentColor" strokeWidth={0} />
+        ) : (
+          <Play size={14} fill="currentColor" strokeWidth={0} className="ml-0.5" />
+        )}
+      </button>
+    </div>
+  );
+}
+
+function VideoReview(props: VideoProps) {
+  const [unplayable, setUnplayable] = useState(false);
+  if (props.video.files?.length && !unplayable) {
+    return <AutoplayVideo {...props} onUnplayable={() => setUnplayable(true)} />;
+  }
+  return <EmbeddedVideo {...props} />;
+}
+
+/** The host's own player, for videos without direct files. */
+function EmbeddedVideo({ video, reviewerName }: VideoProps) {
   const [playing, setPlaying] = useState(false);
 
   return (

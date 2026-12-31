@@ -7,7 +7,13 @@ export type FeaturedReview = Pick<JudgeMeReview, "id" | "rating" | "body" | "rev
 
 export type FeaturedReviews = {
   reviews: FeaturedReview[];
-  video: { url: string; thumbnailUrl: string | null; reviewId: string } | null;
+  video: {
+    url: string;
+    thumbnailUrl: string | null;
+    /** Direct MP4 files, best first. Missing when the host only offers its own player. */
+    files?: string[];
+    reviewId: string;
+  } | null;
 };
 
 /** Real Judge.me reviews (copied 2026-12-30), shown until the live ones load or if Judge.me is down. */
@@ -41,6 +47,11 @@ export const SAVED_REVIEWS: FeaturedReviews = {
   video: {
     url: "https://iframe.mediadelivery.net/embed/748386/6b8efc9b-98aa-461a-b5ab-3cbcf29294b0?preload=false",
     thumbnailUrl: "https://review-videos.judgeme.com/6b8efc9b-98aa-461a-b5ab-3cbcf29294b0/thumbnail.jpg",
+    files: [
+      "https://review-videos.judgeme.com/6b8efc9b-98aa-461a-b5ab-3cbcf29294b0/play_720p.mp4",
+      "https://review-videos.judgeme.com/6b8efc9b-98aa-461a-b5ab-3cbcf29294b0/play_480p.mp4",
+      "https://review-videos.judgeme.com/6b8efc9b-98aa-461a-b5ab-3cbcf29294b0/play_360p.mp4",
+    ],
     reviewId: "1450680456",
   },
 };

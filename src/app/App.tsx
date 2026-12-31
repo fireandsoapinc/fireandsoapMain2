@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, lazy, Suspense, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useState, useEffect, useMemo, useRef, lazy, Suspense, type CSSProperties, type FormEvent, type ReactNode, type RefObject } from "react";
 import { ShoppingBag, Search, Menu, X, ArrowRight, ChevronLeft, ChevronRight, Play } from "lucide-react";
 import {
   fetchShopifyProducts,
@@ -27,6 +27,7 @@ import { AccountLoginPage } from "@/app/AccountLoginPage";
 import { ProductReviews } from "@/app/ProductReviews";
 import { ProductCare } from "@/app/ProductCare";
 import { HomepageReviews } from "@/app/HomepageReviews";
+import { SHOW_TOP_BANNER, TOP_BANNER_TEXT } from "@/siteSettings";
 
 const MiniApp = lazy(() => import("@/miniapp/MiniApp"));
 
@@ -1061,21 +1062,29 @@ export default function App() {
   return (
     <div
       className="min-h-screen bg-background text-foreground"
-      style={{ fontFamily: "'Cinzel', sans-serif", backgroundColor: "#080808" }}
+      style={
+        {
+          fontFamily: "'Cinzel', sans-serif",
+          backgroundColor: "#080808",
+          "--header-height": SHOW_TOP_BANNER ? "7.5rem" : "5rem",
+        } as CSSProperties
+      }
     >
       {/* ── NAV ── */}
       <header className="fixed top-0 left-0 right-0 z-50 border-b border-border bg-background">
-        <button
-          type="button"
-          onClick={() =>
-            holidayCollection ? goToShopCategory(holidayCollection.label) : goToPage("shop")
-          }
-          className="flex w-full items-center justify-center border-b border-border/60 bg-background px-4 py-2.5 text-center transition-colors hover:bg-card md:py-3"
-        >
-          <span className="text-[9px] tracking-[0.22em] uppercase text-white md:text-[10px] md:tracking-[0.28em]">
-            Private Holiday Release: Holiday Ritual Bundles Now Live
-          </span>
-        </button>
+        {SHOW_TOP_BANNER && (
+          <button
+            type="button"
+            onClick={() =>
+              holidayCollection ? goToShopCategory(holidayCollection.label) : goToPage("shop")
+            }
+            className="flex w-full items-center justify-center border-b border-border/60 bg-background px-4 py-2.5 text-center transition-colors hover:bg-card md:py-3"
+          >
+            <span className="text-[9px] tracking-[0.22em] uppercase text-white md:text-[10px] md:tracking-[0.28em]">
+              {TOP_BANNER_TEXT}
+            </span>
+          </button>
+        )}
         <div className={`${pageGutterClass} relative flex items-center justify-between h-20`}>
           {/* Left nav */}
           <nav className="hidden md:flex items-center gap-6">
@@ -1203,15 +1212,15 @@ export default function App() {
 
       {/* ── HERO (banner) ── */}
 {currentPage === "home" && (
-        <section className="relative w-full min-h-[52vh] aspect-[4/5] max-h-[80vh] md:aspect-auto md:h-[calc(66.7vw+7.5rem)] md:max-h-[90vh] overflow-hidden bg-background">
-          {/* On desktop the image sits below the 7.5rem fixed header and fades into the page at the sides, so wide screens don't zoom in on it.
+        <section className="relative w-full min-h-[52vh] aspect-[4/5] max-h-[80vh] md:aspect-auto md:h-[calc(66.7vw+var(--header-height))] md:max-h-[90vh] overflow-hidden bg-background">
+          {/* On desktop the image sits below the fixed header and fades into the page at the sides, so wide screens don't zoom in on it.
               The products sit 4.7% right of center in the file, so it shifts left by that much. */}
           <picture>
             <source media="(max-width: 767px)" srcSet="/photos/candle-splash-phone.jpg" />
             <img
               src="/photos/candle-splash.jpg"
               alt="Three lit Fire and Soap candles, a rose soap and a soap bar on black marble."
-              className={`absolute inset-0 w-full h-full object-cover object-center md:inset-x-0 md:top-[7.5rem] md:bottom-0 md:mx-auto md:h-[calc(100%-7.5rem)] md:w-auto md:max-w-full md:aspect-[1.85] md:object-[50%_67%] md:-translate-x-[4.7%] md:[mask-image:linear-gradient(to_right,transparent,black_14%,black_86%,transparent)] ${heroLoaded ? "opacity-100" : "opacity-0"}`}
+              className={`absolute inset-0 w-full h-full object-cover object-center md:inset-x-0 md:top-(--header-height) md:bottom-0 md:mx-auto md:h-[calc(100%-var(--header-height))] md:w-auto md:max-w-full md:aspect-[1.85] md:object-[50%_67%] md:-translate-x-[4.7%] md:[mask-image:linear-gradient(to_right,transparent,black_14%,black_86%,transparent)] ${heroLoaded ? "opacity-100" : "opacity-0"}`}
             />
           </picture>
           <div

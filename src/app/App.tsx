@@ -12,6 +12,10 @@ import {
   shopCategoryToSlug,
   hasSalePrice,
   isAmazonProduct,
+  isBookProduct,
+  isSoldOut,
+  hasOptions,
+  withVariant,
   type ShopCategory,
 } from "@/lib/shopify";
 import { getInstagramProfileUrl } from "@/lib/instagram";
@@ -21,10 +25,17 @@ import { ContactPage } from "@/app/ContactPage";
 import { AccountActivatePage } from "@/app/AccountActivatePage";
 import { AccountLoginPage } from "@/app/AccountLoginPage";
 import { ProductReviews } from "@/app/ProductReviews";
+import { ProductCare } from "@/app/ProductCare";
+import { HomepageReviews } from "@/app/HomepageReviews";
 
 const MiniApp = lazy(() => import("@/miniapp/MiniApp"));
 
 type Product = ShopifyProduct;
+
+/** Black marble behind book covers, under a 40% overlay of the page's black (#080808) so it blends in. */
+const BOOK_BACKDROP =
+  "bg-[linear-gradient(rgb(8_8_8/0.4),rgb(8_8_8/0.4)),url(/photos/black-marble.jpg)] bg-cover bg-center";
+
 type CartItem = {
   product: Product;
   quantity: number;
@@ -88,6 +99,27 @@ const soapIngredients = [
     description: "A mineral powder used to give our soap its beautiful, eye-catching shimmer.",
   },
 ];
+/** Taken from the candle descriptions in Shopify. */
+const candleIngredients = [
+  { name: "Organic Soy Wax", description: "The plant-based wax we hand-pour for every candle." },
+  {
+    name: "Cashmere Rain Fragrance",
+    description: "Our signature scent: crisp rain and soft, warm cashmere.",
+  },
+  {
+    name: "Frankincense",
+    description: "Woody, resinous warmth that grounds the scent.",
+  },
+  {
+    name: "Mica",
+    description: "A mineral powder that gives the wax its shimmer. Used in selected candles.",
+  },
+  {
+    name: "Natural Crystal",
+    description: "Hand-selected crystal pieces that finish selected candles.",
+  },
+  { name: "Unbleached Cotton Wick", description: "The wick used in our candles." },
+];
 const displayFont = "'Cormorant Garamond', serif";
 const pageGutterClass = "px-5 md:px-14"; // tighter on mobile, 3.5rem on desktop
 const carouselScrollInsetClass =
@@ -95,6 +127,23 @@ const carouselScrollInsetClass =
 const homepageCarouselVisibleSlots = 4;
 const homepageCarouselGapPx = 16; // matches gap-4
 const homepageCarouselMobileSlotClass = "w-[min(82vw,19rem)] sm:w-[min(72vw,21rem)]";
+const HOME_TITLE = "Fire and Soap | Reiki-infused candles and soaps";
+const PAGE_TITLES: Record<string, string> = {
+  shop: "Shop",
+  cart: "Your Cart",
+  about: "About",
+  gallery: "Gallery",
+  returns: "Return & Exchange Policy",
+  ingredients: "Ingredients",
+  shipping: "Shipping Policy",
+  privacy: "Privacy Policy",
+  disclaimers: "Terms & Disclaimers",
+  contact: "Contact",
+  "thank-you": "Thank You",
+  ritual: "Aura Quiz",
+  "account-activate": "Activate Your Account",
+  "account-login": "Sign In",
+};
 const CART_STORAGE_KEY = "fire-and-soap-cart";
 const CHECKOUT_PENDING_KEY = "fire-and-soap-checkout-pending";
 
@@ -118,8 +167,15 @@ function isAccountLoginPath(pathname = window.location.pathname) {
   return normalizePathname(pathname) === "/account/login";
 }
 
-function isAccountPath(pathname = window.location.pathname) {
-  return normalizePathname(pathname).startsWith("/account");
+/** The Shopify handle in /products/<handle>, or null on any other page. */
+function productHandleFromPath(pathname = window.location.pathname) {
+  const match = pathname.match(/^\/products\/([^/]+)\/?$/i);
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]).toLowerCase();
+  } catch {
+    return null;
+  }
 }
 
 /** Canonical ritual URL for social / shared links. */
@@ -144,12 +200,12 @@ function goToAccountLogin(replace = false) {
 
 /**
  * Navigate to a hash route on the site root.
- * If we're currently on /myaura or /account/*, leave that path so the URL stays clean.
+ * If we're currently on a real path (/products/*, /myaura, /account/*), leave it so the URL stays clean.
  */
 function goToRootHash(hash: string, replace = false) {
   const normalized = hash.startsWith("#") ? hash : `#${hash}`;
   const url = `/${normalized}`;
-  if (isMyAuraPath() || isAccountPath() || replace) {
+  if (window.location.pathname !== "/" || replace) {
     if (replace) window.history.replaceState(null, "", url);
     else window.history.pushState(null, "", url);
     return;
@@ -401,11 +457,16 @@ export default function App() {
     if (isAccountActivatePath()) return "account-activate";
     if (isAccountLoginPath()) return "account-login";
     if (isMyAuraPath()) return "ritual";
+    if (productHandleFromPath()) return "product";
     const hash = window.location.hash.replace("#", "").split("?")[0].toLowerCase();
     if (hash === "ritual") return "ritual";
     return "home";
   });
-  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
+  /** A Shopify handle, or a product ID from an old #product- link. */
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : productHandleFromPath(),
+  );
+  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
   const [galleryTab, setGalleryTab] = useState<GalleryTab>("customers");
   const [galleryImages, setGalleryImages] = useState<GalleryImage[]>([]);
   const [loadingGallery, setLoadingGallery] = useState(false);
@@ -448,7 +509,7 @@ export default function App() {
         setCartItems((current) =>
           current.map((item) => {
             const latest = items.find((product) => product.id === item.product.id);
-            return latest ? { ...item, product: latest } : item;
+            return latest ? { ...item, product: withVariant(latest, item.product.variantId) } : item;
           }),
         );
       })
@@ -485,9 +546,10 @@ export default function App() {
     productId: string | null = null,
   ) => {
     if (page === "product" && productId) {
-      // Leave /myaura so browser Back returns to the quiz.
-      goToRootHash(`#product-${encodeURIComponent(productId)}`);
-      setSelectedProductId(productId);
+      const handle = products.find((item) => item.id === productId)?.handle;
+      if (handle) window.history.pushState(null, "", `/products/${encodeURIComponent(handle)}`);
+      else goToRootHash(`#product-${encodeURIComponent(productId)}`);
+      setSelectedProductId(handle || productId);
       setCurrentPage("product");
       return;
     }
@@ -561,6 +623,13 @@ export default function App() {
       if (isAccountLoginPath()) {
         setSelectedProductId(null);
         setCurrentPage("account-login");
+        return;
+      }
+
+      const productHandle = productHandleFromPath();
+      if (productHandle) {
+        setSelectedProductId(productHandle);
+        setCurrentPage("product");
         return;
       }
 
@@ -796,7 +865,11 @@ export default function App() {
     };
   }, [currentPage, homepageProducts.length]);
 
-  const selectedProduct = selectedProductId ? products.find((product) => product.id === selectedProductId) : null;
+  const selectedProduct = selectedProductId
+    ? products.find((product) => product.handle === selectedProductId || product.id === selectedProductId)
+    : null;
+  /** The selected product in the chosen option, which is what the price and Add to Cart use. */
+  const selectedOffer = selectedProduct ? withVariant(selectedProduct, selectedVariantId) : null;
   const relatedProducts = selectedProduct
     ? products.filter((product) => product.id !== selectedProduct.id).slice(0, 4)
     : [];
@@ -815,7 +888,25 @@ export default function App() {
   useEffect(() => {
     setProductQuantity(1);
     setSelectedImageIndex(0);
+    setSelectedVariantId(null);
   }, [selectedProductId]);
+
+  // Old #product- links keep working, but move to the product's own address.
+  useEffect(() => {
+    if (currentPage !== "product" || !selectedProduct?.handle || productHandleFromPath()) return;
+    window.history.replaceState(null, "", `/products/${encodeURIComponent(selectedProduct.handle)}`);
+    setSelectedProductId(selectedProduct.handle);
+  }, [currentPage, selectedProduct]);
+
+  useEffect(() => {
+    if (currentPage === "product" && !selectedProduct) return;
+    const name = currentPage === "product" ? selectedProduct?.name : PAGE_TITLES[currentPage];
+    document.title = name ? `${name} | Fire and Soap` : HOME_TITLE;
+
+    const path =
+      currentPage === "product" ? `/products/${selectedProduct?.handle}` : currentPage === "ritual" ? "/myaura" : "/";
+    document.querySelector('link[rel="canonical"]')?.setAttribute("href", `https://www.fireandsoap.com${path}`);
+  }, [currentPage, selectedProduct]);
 
   // Preload PDP gallery so Next/Prev switches without waiting on first paint.
   useEffect(() => {
@@ -853,13 +944,13 @@ export default function App() {
   }, [selectedProductId, productSlides]);
 
   function addToCart(product: Product, quantity = 1) {
-    if (isAmazonProduct(product)) return;
+    if (isAmazonProduct(product) || product.available === false) return;
 
     setCartItems((current) => {
-      const existing = current.find((item) => item.product.id === product.id);
+      const existing = current.find((item) => item.product.variantId === product.variantId);
       if (existing) {
         return current.map((item) =>
-          item.product.id === product.id ? { ...item, quantity: item.quantity + quantity } : item,
+          item.product.variantId === product.variantId ? { ...item, quantity: item.quantity + quantity } : item,
         );
       }
       return [...current, { product, quantity }];
@@ -871,18 +962,18 @@ export default function App() {
     setTimeout(() => setCartBump(false), 450);
   }
 
-  function updateCartQuantity(productId: string, delta: number) {
+  function updateCartQuantity(variantId: string, delta: number) {
     setCartItems((current) =>
       current
         .map((item) =>
-          item.product.id === productId ? { ...item, quantity: Math.max(0, item.quantity + delta) } : item,
+          item.product.variantId === variantId ? { ...item, quantity: Math.max(0, item.quantity + delta) } : item,
         )
         .filter((item) => item.quantity > 0),
     );
   }
 
-  function removeFromCart(productId: string) {
-    setCartItems((current) => current.filter((item) => item.product.id !== productId));
+  function removeFromCart(variantId: string) {
+    setCartItems((current) => current.filter((item) => item.product.variantId !== variantId));
   }
 
   async function handleCheckout() {
@@ -892,13 +983,7 @@ export default function App() {
     setCheckoutMessage(null);
 
     try {
-      const lines = cartItems.map(({ product, quantity }) => {
-        const latestProduct = products.find((item) => item.id === product.id) ?? product;
-        return {
-          variantId: latestProduct.variantId,
-          quantity,
-        };
-      });
+      const lines = cartItems.map(({ product, quantity }) => ({ variantId: product.variantId, quantity }));
 
       const checkoutUrl = await createShopifyCheckoutUrl(lines);
       markCheckoutPending();
@@ -1016,11 +1101,17 @@ export default function App() {
 
           {/* Logo */}
           <a
-            href="#"
+            href="/"
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+              event.preventDefault();
+              goToPage("home");
+              setMenuOpen(false);
+            }}
             className="absolute left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 md:gap-2"
           >
             <img
-              src="/photos/logo.PNG"
+              src="/photos/logo-small.png"
               alt="Fire and Soap"
               className="w-12 h-12 object-contain"
              />
@@ -1112,12 +1203,15 @@ export default function App() {
 
       {/* ── HERO (banner) ── */}
 {currentPage === "home" && (
-        <section className="relative w-full min-h-[52vh] aspect-[3/2] max-h-[80vh] md:max-h-[90vh] overflow-hidden bg-background">
-          <img
-            src="/photos/FSSPLASH_WINTER.png"
-            alt="A group of fall candles and soaps at the beach."
-            className={`absolute inset-0 w-full h-full object-cover object-center ${heroLoaded ? "opacity-100" : "opacity-0"}`}
-          />
+        <section className="relative w-full min-h-[52vh] aspect-[4/5] md:aspect-[3/2] max-h-[80vh] md:max-h-[90vh] overflow-hidden bg-background">
+          <picture>
+            <source media="(max-width: 767px)" srcSet="/photos/candle-splash-phone.jpg" />
+            <img
+              src="/photos/candle-splash.jpg"
+              alt="Three lit Fire and Soap candles, a rose soap and a soap bar on black marble."
+              className={`absolute inset-0 w-full h-full object-cover object-center ${heroLoaded ? "opacity-100" : "opacity-0"}`}
+            />
+          </picture>
           <div
             className={`absolute inset-0 z-10 flex flex-col items-center justify-end pb-8 md:pb-12 px-5 md:px-14 text-center transition-all duration-1000 delay-300 ${
               heroLoaded ? "opacity-100 translate-y-0" : "opacity-0 translate-y-6"
@@ -1325,7 +1419,9 @@ export default function App() {
 
               <div className="grid lg:grid-cols-[1.1fr_0.9fr] gap-10 lg:gap-16 items-start">
                 {/* Media slideshow */}
-                <div className="relative aspect-square bg-card overflow-hidden">
+                <div
+                  className={`relative aspect-square bg-card overflow-hidden ${isBookProduct(selectedProduct) ? BOOK_BACKDROP : ""}`}
+                >
                   {currentProductSlide?.type === "video" ? (
                     <video
                       key={currentProductSlide.url}
@@ -1349,7 +1445,7 @@ export default function App() {
                         currentProductSlide?.alt ||
                         `${selectedProduct.name} photo ${selectedImageIndex + 1}`
                       }
-                      className="h-full w-full object-cover"
+                      className={`h-full w-full ${isBookProduct(selectedProduct) ? "object-contain" : "object-cover"}`}
                     />
                   )}
                   {productSlides.length > 1 && (
@@ -1403,61 +1499,36 @@ export default function App() {
                     {selectedProduct.name}
                   </h1>
 
-                  <ProductDescription
-                    description={selectedProduct.description}
-                    descriptionHtml={selectedProduct.descriptionHtml}
-                  />
+                  <div className="mb-8">
+                    <ProductPrice product={selectedOffer ?? selectedProduct} size="lg" />
+                  </div>
 
-                  {(selectedProduct.netWeight ||
-                    (selectedProduct.size && selectedProduct.size !== "Standard")) && (
-                    <p className="text-sm text-muted-foreground mb-4">
-                      Net weight:{" "}
-                      <span className="text-foreground">
-                        {selectedProduct.netWeight || selectedProduct.size}
-                      </span>
-                    </p>
-                  )}
-
-                  {!isAmazonProduct(selectedProduct) && (
-                    <p className="mb-6 text-sm leading-relaxed text-muted-foreground">
-                      <button
-                        type="button"
-                        onClick={() => goToPage("ingredients")}
-                        className="text-sm leading-relaxed text-muted-foreground underline underline-offset-4 decoration-foreground/30 transition-colors hover:text-foreground hover:decoration-foreground"
-                      >
-                        View full ingredients
-                      </button>
-                    </p>
-                  )}
-
-                  {!isAmazonProduct(selectedProduct) && (
-                    <div className="mb-8 space-y-4 border-t border-border pt-6 text-sm leading-relaxed text-muted-foreground">
-                      <div>
-                        <p className="mb-1.5 text-[10px] tracking-[0.22em] uppercase text-accent">Directions</p>
-                        <p>
-                          Wet bar and skin. Work into a lather, apply to the body and rinse thoroughly.
-                        </p>
-                      </div>
-                      <div>
-                        <p className="mb-1.5 text-[10px] tracking-[0.22em] uppercase text-accent">
-                          Recommended caution
-                        </p>
-                        <p>
-                          Caution: For external use only. Avoid contact with eyes. Discontinue use if irritation occurs.
-                          Keep out of reach of children.
-                        </p>
-                        <p className="mt-4">
-                          Fire and Soap products are handcrafted for their aromatic and aesthetic qualities and are not
-                          intended to diagnose, treat, cure, or prevent any disease or medical condition. They are not a
-                          substitute for professional medical or mental health advice.
-                        </p>
+                  {hasOptions(selectedProduct) && !isAmazonProduct(selectedProduct) && (
+                    <div className="mb-8" role="group" aria-label="Options">
+                      <p className="mb-3 text-[10px] tracking-[0.2em] uppercase text-muted-foreground">Options</p>
+                      <div className="flex flex-wrap gap-2">
+                        {selectedProduct.variants?.map((variant) => {
+                          const selected = variant.id === selectedOffer?.variantId;
+                          return (
+                            <button
+                              key={variant.id}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() => setSelectedVariantId(variant.id)}
+                              className={`border px-4 py-2.5 text-sm transition-colors ${
+                                selected
+                                  ? "border-accent text-foreground"
+                                  : "border-border text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {variant.title}
+                              {!variant.available && " (sold out)"}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
-
-                  <div className="mb-8">
-                    <ProductPrice product={selectedProduct} size="lg" />
-                  </div>
 
                   <div className="border-t border-border pt-6 mb-8">
                     {isAmazonProduct(selectedProduct) ? (
@@ -1496,15 +1567,35 @@ export default function App() {
 
                         <button
                           type="button"
-                          onClick={() => addToCart(selectedProduct, productQuantity)}
-                          className="w-full inline-flex items-center justify-center gap-2 bg-black border border-foreground/20 px-6 py-4 text-[10px] tracking-[0.2em] uppercase text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                          onClick={() => addToCart(selectedOffer ?? selectedProduct, productQuantity)}
+                          disabled={selectedOffer?.available === false}
+                          className="disabled:pointer-events-none disabled:opacity-50 w-full inline-flex items-center justify-center gap-2 bg-black border border-foreground/20 px-6 py-4 text-[10px] tracking-[0.2em] uppercase text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
                         >
                           <ShoppingBag size={14} strokeWidth={1.5} />
-                          Add to cart
+                          {selectedOffer?.available === false
+                            ? "Sold out"
+                            : addedId === selectedProduct.id
+                              ? "Added"
+                              : "Add to cart"}
                         </button>
                       </>
                     )}
                   </div>
+
+                  <ProductDescription
+                    description={selectedProduct.description}
+                    descriptionHtml={selectedProduct.descriptionHtml}
+                  />
+
+                  {selectedOffer?.netWeight && (
+                    <p className="text-sm text-muted-foreground mb-4">
+                      Net weight: <span className="text-foreground">{selectedOffer.netWeight}</span>
+                    </p>
+                  )}
+
+                  {!isAmazonProduct(selectedProduct) && (
+                    <ProductCare product={selectedProduct} onViewIngredients={() => goToPage("ingredients")} />
+                  )}
                 </div>
               </div>
 
@@ -1556,7 +1647,13 @@ export default function App() {
             </div>
           ) : (
             <div className="rounded-2xl border border-border bg-card/70 p-16 text-center">
-              <p className="text-sm text-muted-foreground">Product not found. Please return to the shop.</p>
+              <p className="text-sm text-muted-foreground">
+                {loadingProducts
+                  ? "Loading product…"
+                  : productError
+                    ? "We couldn't load this product. Please try again shortly."
+                    : "Product not found. Please return to the shop."}
+              </p>
               <button
                 type="button"
                 onClick={() => goToPage("shop")}
@@ -1587,22 +1684,27 @@ export default function App() {
             <div className="grid gap-6 lg:grid-cols-[1.4fr_0.6fr]">
               <div className="divide-y divide-border">
                 {cartItems.map(({ product, quantity }) => (
-                  <div key={product.id} className="flex flex-col gap-4 py-5 md:flex-row md:items-center md:justify-between">
+                  <div key={product.variantId} className="flex flex-col gap-4 py-5 md:flex-row md:items-center md:justify-between">
                     <div className="flex items-center gap-4">
-                      <img src={product.image} alt={product.name} className="h-24 w-24 object-cover" />
+                      <img src={product.image} alt={product.name} className={`h-24 w-24 ${isBookProduct(product) ? "object-contain" : "object-cover"}`} />
                       <div>
                         <p className="text-[10px] tracking-[0.28em] uppercase text-accent">{product.category}</p>
                         <h2 style={{ fontFamily: displayFont }} className="text-xl font-light text-foreground">
                           {product.name}
                         </h2>
-                        <p className="mt-1 text-sm text-muted-foreground">{product.size}</p>
+                        {product.size !== "Standard" && (
+                          <p className="mt-1 text-sm text-muted-foreground">{product.size}</p>
+                        )}
+                        {product.available === false && (
+                          <p className="mt-1 text-sm text-accent">Sold out. Please remove it to check out.</p>
+                        )}
                       </div>
                     </div>
                     <div className="flex items-center gap-3 md:justify-end">
                       <div className="flex items-center border border-border">
                         <button
                           type="button"
-                          onClick={() => updateCartQuantity(product.id, -1)}
+                          onClick={() => updateCartQuantity(product.variantId, -1)}
                           className="px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
                         >
                           −
@@ -1610,7 +1712,7 @@ export default function App() {
                         <span className="min-w-8 text-center text-sm text-foreground">{quantity}</span>
                         <button
                           type="button"
-                          onClick={() => updateCartQuantity(product.id, 1)}
+                          onClick={() => updateCartQuantity(product.variantId, 1)}
                           className="px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
                         >
                           +
@@ -1621,7 +1723,7 @@ export default function App() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => removeFromCart(product.id)}
+                        onClick={() => removeFromCart(product.variantId)}
                         className="text-xs uppercase tracking-[0.2em] text-muted-foreground hover:text-foreground"
                       >
                         Remove
@@ -1654,7 +1756,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleCheckout}
-                    disabled={checkoutState === "loading"}
+                    disabled={checkoutState === "loading" || cartItems.some((item) => item.product.available === false)}
                     className="inline-flex w-full items-center justify-center gap-2 border border-foreground/20 bg-black px-6 py-3 text-[10px] tracking-[0.2em] uppercase text-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {checkoutState === "loading" ? "Redirecting to Checkout…" : "Continue to Checkout"}
@@ -1858,10 +1960,10 @@ export default function App() {
               <p>
                 Email us at{" "}
                 <a
-                  href="mailto:fireandsoap@gmail.com"
+                  href="mailto:fireandsoapinc@gmail.com"
                   className="text-foreground underline underline-offset-4 hover:text-accent transition-colors"
                 >
-                  fireandsoap@gmail.com
+                  fireandsoapinc@gmail.com
                 </a>{" "}
                 with your order number and reason for return. We&apos;ll send return instructions and, if applicable, a prepaid label.
               </p>
@@ -1887,7 +1989,7 @@ export default function App() {
 
           <div className="space-y-8 text-sm leading-relaxed text-muted-foreground">
             <p>
-              We believe in transparency. Here is exactly what goes into our soap bars and why it&apos;s there:
+              We believe in transparency. Here is what goes into our soaps and candles and why it&apos;s there:
             </p>
 
             <div>
@@ -1904,9 +2006,14 @@ export default function App() {
 
             <div>
               <h2 className="text-base font-medium text-foreground mb-3">Candles</h2>
-              <p className="italic">
-                Placeholder: candle ingredient details will be listed here in the same format as our soap glossary.
-              </p>
+              <div className="space-y-6">
+                {candleIngredients.map((ingredient) => (
+                  <div key={ingredient.name}>
+                    <h3 className="text-base font-medium text-foreground mb-2">{ingredient.name}</h3>
+                    <p>{ingredient.description}</p>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </section>
@@ -2015,7 +2122,14 @@ export default function App() {
             <div>
               <h2 className="text-base font-medium text-foreground mb-3">Questions</h2>
               <p className="mb-4">
-                For any shipping questions, contact us at [insert support email], call us at (888) 526-6004, or write to us at:
+                For any shipping questions, contact us at{" "}
+                <a
+                  href="mailto:fireandsoapinc@gmail.com"
+                  className="text-foreground underline underline-offset-4 hover:text-accent transition-colors"
+                >
+                  fireandsoapinc@gmail.com
+                </a>
+                , call us at (888) 526-6004, or write to us at:
               </p>
               <p className="mb-4">
                 Fire &amp; Soap Inc. 228 Park Ave S PMB 712217 New York, NY 10003 fireandsoap.com
@@ -2529,10 +2643,10 @@ export default function App() {
                   Every candle and soap we create begins with a crystal grid and a practitioner's intention. We believe that the way something is made carries energy — and we want that energy to be one of care, clarity, and love.
                 </p>
                 <p className="text-sm leading-relaxed text-muted-foreground">
-                  Our ingredients are sourced from small farms and ethical suppliers. Our wax is a blend of coconut and apricot. Our wicks are unbleached cotton. Nothing unnecessary, nothing harmful.
+                  Our ingredients are sourced from small farms and ethical suppliers. Our candles are hand-poured with organic soy wax. Our wicks are unbleached cotton. Nothing unnecessary, nothing harmful.
                 </p>
                 <a
-                  href="/about#about"
+                  href="/#about"
                   className="inline-flex items-center gap-2 text-xs tracking-[0.2em] uppercase text-foreground hover:text-accent transition-colors duration-300 border-b border-border pb-px"
                 >
                   Our Story <ArrowRight size={11} />
@@ -2543,8 +2657,9 @@ export default function App() {
           <ScrollReveal delay={180}>
             <div className="aspect-[4/5] w-full overflow-hidden border border-border bg-card">
               <img
-                src="/photos/beachdisplay.png"
+                src="/photos/beachdisplay.jpg"
                 alt="Fire and Soap product display"
+                loading="lazy"
                 className="h-full w-full object-cover"
               />
             </div>
@@ -2561,41 +2676,11 @@ export default function App() {
                   From our customers
                 </p>
           </ScrollReveal>
-        <div className="grid md:grid-cols-3 gap-12 md:gap-16">
-          {[
-            {
-              quote: "I just recieved my soaps and candle and not only were they gorgeous but smelt amazing. My mother loved them too and was a huge fan.",
-              author: "Micayla",
-              location: "New York",
-            },
-            {
-              quote: "I love these soaps! The cutest shapes and I love all the scent options! I put a couple in a small dish on my sink for hosting and got so many compliments.",
-              author: "Dominique",
-              location: "New York",
-            },
-            {
-              quote: "Everyone that I showed loved the black and gold candle and the fragrances are well recieved.",
-              author: "Emily",
-              location: "New York",
-            },
-          ].map((t, index) => (
-            <ScrollReveal key={t.author} delay={index * 90}>
-              <div className="flex flex-col gap-8 h-full">
-                <p
-                  style={{ fontFamily: displayFont }}
-                  className="text-xl md:text-2xl font-light text-foreground leading-relaxed"
-                >
-                  "{t.quote}"
-                </p>
-                <div className="mt-auto pt-6 border-t border-border">
-                  <p className="text-xs tracking-[0.2em] uppercase text-muted-foreground">
-                    {t.author} · {t.location}
-                  </p>
-                </div>
-              </div>
-            </ScrollReveal>
-          ))}
-        </div>
+        <HomepageReviews
+          displayFont={displayFont}
+          products={products}
+          onViewProduct={(productId) => goToPage("product", productId)}
+        />
         <ScrollReveal className="mt-14 md:mt-16 flex justify-center" delay={280}>
           <button
             type="button"
@@ -2677,7 +2762,7 @@ export default function App() {
             <ScrollReveal delay={80}>
               <div className="col-span-2 md:col-span-1 flex flex-col gap-3">
                 <img
-                  src="/photos/logo.PNG"
+                  src="/photos/logo-small.png"
                   alt="Fire and Soap"
                   className="w-12 h-12 object-contain"
                 />
@@ -2845,24 +2930,40 @@ function formatPlainDescription(text: string): string[] {
   return withBreaks ? [withBreaks] : [];
 }
 
+/** The lowest option price, or null when every option costs the same. */
+function lowestPrice(product: Product): string | null {
+  const variants = product.variants ?? [];
+  const sorted = [...variants].sort((a, b) => a.priceAmount - b.priceAmount);
+  if (sorted.length < 2 || sorted[0].priceAmount === sorted[sorted.length - 1].priceAmount) return null;
+  return sorted[0].price;
+}
+
 function ProductPrice({
   product,
   className = "",
   size = "sm",
   align = "left",
+  showFrom = false,
 }: {
   product: Product;
+  /** On cards: show "From" and the lowest price when options cost different amounts. */
+  showFrom?: boolean;
   className?: string;
   size?: "sm" | "lg";
   align?: "left" | "right" | "center";
 }) {
-  const onSale = hasSalePrice(product);
+  const lowest = showFrom ? lowestPrice(product) : null;
+  const onSale = !lowest && hasSalePrice(product);
   const alignClass =
     align === "right" ? "justify-end text-right" : align === "center" ? "justify-center text-center" : "justify-start text-left";
   const priceClass = size === "lg" ? "text-lg" : "text-sm";
 
   if (!onSale) {
-    return <p className={`${priceClass} text-foreground ${className}`.trim()}>{product.price}</p>;
+    return (
+      <p className={`${priceClass} text-foreground ${className}`.trim()}>
+        {lowest ? `From ${lowest}` : product.price}
+      </p>
+    );
   }
 
   return (
@@ -2914,18 +3015,27 @@ function ShopProductCard({
   onView: () => void;
   centered?: boolean;
 }) {
+  const isBook = isBookProduct(product);
+
   return (
     <button
       type="button"
       onClick={onView}
       className={`group w-full ${centered ? "text-center" : "text-left"}`}
     >
-      <div className={`aspect-square bg-card overflow-hidden ${centered ? "mb-7 md:mb-8" : "mb-4"}`}>
+      <div
+        className={`relative aspect-square bg-card overflow-hidden ${isBook ? `p-[4%] ${BOOK_BACKDROP}` : ""} ${centered ? "mb-7 md:mb-8" : "mb-4"}`}
+      >
         <img
           src={product.image}
           alt={product.name}
-          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+          className={`h-full w-full ${isBook ? "object-contain" : "object-cover"} transition-transform duration-700 group-hover:scale-105`}
         />
+        {isSoldOut(product) && !isAmazonProduct(product) && (
+          <span className="absolute top-3 left-3 bg-background/90 px-2.5 py-1 text-[9px] tracking-[0.25em] uppercase text-foreground">
+            Sold out
+          </span>
+        )}
       </div>
       <h3
         style={{ fontFamily: displayFont }}
@@ -2936,6 +3046,7 @@ function ShopProductCard({
       <ProductPrice
         product={product}
         align={centered ? "center" : "left"}
+        showFrom
         className="text-muted-foreground [&_span.font-medium]:text-foreground"
       />
     </button>
@@ -2956,6 +3067,7 @@ function HomepageFeaturedCard({
   onView: () => void;
 }) {
   const isAdded = addedId === product.id;
+  const isBook = isBookProduct(product);
   const description =
     product.description ||
     "Reiki-infused and made for the moment you finally exhale.";
@@ -2969,13 +3081,13 @@ function HomepageFeaturedCard({
       <button
         type="button"
         onClick={onView}
-        className="relative block w-full aspect-square overflow-hidden bg-card text-left"
+        className={`relative block w-full aspect-square overflow-hidden bg-card text-left ${isBook ? `p-[4%] ${BOOK_BACKDROP}` : ""}`}
         aria-label={`View details for ${product.name}`}
       >
         <img
           src={product.image}
           alt={product.name}
-          className="h-full w-full object-cover transition-transform duration-700 hover:scale-105"
+          className={`h-full w-full ${isBook ? "object-contain" : "object-cover"} transition-transform duration-700 hover:scale-105`}
         />
         {product.tag && (
           <span className="absolute top-4 left-4 text-[9px] tracking-[0.25em] uppercase bg-background/90 text-foreground px-2.5 py-1">
@@ -3013,14 +3125,15 @@ function HomepageFeaturedCard({
             ) : (
               <button
                 type="button"
-                onClick={() => onAdd(product)}
-                className={`w-full py-3 text-[10px] tracking-[0.2em] uppercase transition-colors ${
+                onClick={() => (hasOptions(product) ? onView() : onAdd(product))}
+                disabled={isSoldOut(product)}
+                className={`w-full disabled:pointer-events-none disabled:opacity-50 py-3 text-[10px] tracking-[0.2em] uppercase transition-colors ${
                   isAdded
                     ? "bg-accent text-accent-foreground"
                     : "bg-black text-foreground border border-foreground/20 hover:bg-accent hover:text-accent-foreground"
                 }`}
               >
-                {isAdded ? "Added" : "Add to Cart"}
+                {isSoldOut(product) ? "Sold out" : hasOptions(product) ? "Choose options" : isAdded ? "Added" : "Add to Cart"}
               </button>
             )}
           </div>

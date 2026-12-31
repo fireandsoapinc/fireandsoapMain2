@@ -1,4 +1,11 @@
 import { fetchJudgeMe } from "../_lib/judgeme.js";
+import {
+  collectVideoExternalIds,
+  isPublicReview,
+  numericValue,
+  toPublicReview,
+  videoSource,
+} from "../_lib/judgemeReviews.js";
 
 function queryValue(value) {
   return Array.isArray(value) ? value[0] : value;
@@ -8,69 +15,6 @@ function positiveInteger(value, fallback, maximum) {
   const parsed = Number.parseInt(String(value ?? ""), 10);
   if (!Number.isFinite(parsed) || parsed < 1) return fallback;
   return Math.min(parsed, maximum);
-}
-
-function safeMediaUrl(value) {
-  if (typeof value !== "string" || !value) return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
-  } catch {
-    return null;
-  }
-}
-
-function pictureUrls(pictures) {
-  if (!Array.isArray(pictures)) return [];
-
-  return pictures.flatMap((picture) => {
-    if (!picture || picture.hidden) return [];
-    const urls = picture.urls ?? {};
-    const source =
-      safeMediaUrl(urls.original) ??
-      safeMediaUrl(urls.huge) ??
-      safeMediaUrl(urls.compact) ??
-      safeMediaUrl(urls.small);
-    return source ? [source] : [];
-  });
-}
-
-function collectVideoExternalIds(value, found = new Set()) {
-  if (!value) return found;
-
-  if (Array.isArray(value)) {
-    value.forEach((item) => collectVideoExternalIds(item, found));
-    return found;
-  }
-
-  if (typeof value === "object") {
-    for (const [key, child] of Object.entries(value)) {
-      if (key === "video_external_ids" && Array.isArray(child)) {
-        child.forEach((id) => {
-          if (typeof id === "string" && /^[a-zA-Z0-9-]+$/.test(id)) found.add(id);
-        });
-      } else {
-        collectVideoExternalIds(child, found);
-      }
-    }
-    return found;
-  }
-
-  if (typeof value === "string") {
-    for (const match of value.matchAll(/video_external_ids[^[]*\[([^\]]*)\]/g)) {
-      for (const idMatch of match[1].matchAll(/[a-zA-Z0-9-]{12,}/g)) found.add(idMatch[0]);
-    }
-  }
-
-  return found;
-}
-
-function numericValue(...values) {
-  for (const value of values) {
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return null;
 }
 
 export default async function handler(req, res) {
@@ -123,21 +67,8 @@ export default async function handler(req, res) {
     ]);
 
     const reviews = (Array.isArray(reviewResult?.reviews) ? reviewResult.reviews : [])
-      .filter((review) => review && review.hidden !== true && review.published !== false)
-      .map((review) => ({
-        id: String(review.id),
-        rating: numericValue(review.rating) ?? 0,
-        title: typeof review.title === "string" ? review.title : "",
-        body: typeof review.body === "string" ? review.body : "",
-        createdAt: typeof review.created_at === "string" ? review.created_at : "",
-        reviewerName:
-          typeof review.reviewer?.name === "string" && review.reviewer.name.trim()
-            ? review.reviewer.name.trim()
-            : "Anonymous",
-        verified: review.verified === "buyer" || review.verified === true,
-        pictures: pictureUrls(review.pictures),
-        hasVideo: review.has_published_videos === true,
-      }));
+      .filter(isPublicReview)
+      .map(toPublicReview);
 
     const calculatedAverage =
       reviews.length > 0
@@ -168,7 +99,7 @@ export default async function handler(req, res) {
     );
     const videoMedia = Array.from(collectVideoExternalIds(widgetResult)).map((id) => ({
       type: "video",
-      url: `https://player.pandavideo.com.br/embed/?v=${encodeURIComponent(id)}`,
+      ...videoSource(id),
       reviewId: null,
       alt: "Customer review video",
     }));
